@@ -1,0 +1,17 @@
+# Built binary
+/drop-schema
+/drop-schema-go
+dropschema
+
+# Cross-compiled release artifacts
+/dist/
+
+# Log files produced at runtime
+*.log
+
+# OS / editor junk
+.DS_Store
+*.swp
+
+# Local Claude Code settings (personal, not shared)
+.claude/settings.local.json
