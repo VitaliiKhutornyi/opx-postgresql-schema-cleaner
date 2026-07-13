@@ -1,4 +1,4 @@
-package main
+package cleaner
 
 import "github.com/jackc/pgx/v5"
 

@@ -60,7 +60,7 @@ Requires Go 1.22+ and internet access (to download modules on the first build).
 ```bash
 cd drop-schema-go
 go mod tidy   # pulls dependency versions if go.mod is incomplete
-go build -o drop-schema .
+go build -o drop-schema ./cmd
 ```
 
 ## Run

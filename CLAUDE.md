@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A single-binary Go CLI (`dropschema`, module `dropschema`) that incrementally drops a Postgres schema containing a huge number of tables/indexes (e.g. 155k tables / 2M indexes) where a plain `DROP SCHEMA ... CASCADE` hangs and rolls back because the transaction is too large. All code lives in `package main` at the repo root; there are no subpackages and no tests.
+A single-binary Go CLI (`dropschema`, module `dropschema`) that incrementally drops a Postgres schema containing a huge number of tables/indexes (e.g. 155k tables / 2M indexes) where a plain `DROP SCHEMA ... CASCADE` hangs and rolls back because the transaction is too large. Layout: a thin entry point in `cmd/main.go` (`package main`) that just calls `cleaner.Run()`; all logic lives in `internal/cleaner/` (`package cleaner`). There are no tests.
 
 The README is authoritative — read it for the full rationale.
 
@@ -12,7 +12,7 @@ The README is authoritative — read it for the full rationale.
 
 ```bash
 go mod tidy              # first-time / after dependency changes
-go build -o drop-schema .
+go build -o drop-schema ./cmd
 go vet ./...
 gofmt -l .               # list unformatted files
 ```
@@ -48,7 +48,7 @@ Each chunk is wrapped in `SAVEPOINT chunk_sp` so a chunk-level error doesn't abo
 
 - `-workers` fixed goroutines (default 2), each pulling batches from a buffered channel; each acquires its own connection from the pgx pool (`MaxConns = workers + 1`, the +1 for listing/advisory/final drop). Parallel `CASCADE` DDL contends on Postgres catalogs, so parallelism is intentionally small and non-adaptive; `-workers > 8` prints a warning (config.go).
 - Safety under parallelism comes from `DROP TABLE IF EXISTS`: if one worker's CASCADE already removed a table another worker had planned, the second just no-ops instead of aborting its transaction.
-- **Two contexts (main.go):** `baseCtx` (never cancelled) is used for the pool and all worker DB operations so Ctrl+C never tears a transaction apart mid-query. A separate cancellable `ctx` is used *only* by the dispatch select — Ctrl+C stops handing out **new** batches while letting in-flight batches COMMIT. On interrupt the tool exits cleanly and can be rerun with the same args (it re-queries `pg_tables` each run, never relying on prior state).
+- **Two contexts (run.go):** `baseCtx` (never cancelled) is used for the pool and all worker DB operations so Ctrl+C never tears a transaction apart mid-query. A separate cancellable `ctx` is used *only* by the dispatch select — Ctrl+C stops handing out **new** batches while letting in-flight batches COMMIT. On interrupt the tool exits cleanly and can be rerun with the same args (it re-queries `pg_tables` each run, never relying on prior state).
 
 ## Conventions
 

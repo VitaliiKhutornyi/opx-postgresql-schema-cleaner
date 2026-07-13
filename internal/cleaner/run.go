@@ -1,4 +1,4 @@
-package main
+package cleaner
 
 import (
 	"bufio"
@@ -11,18 +11,21 @@ import (
 	"time"
 )
 
-func main() {
+// Run is the entry point of the tool: it parses flags, connects, drops the
+// schema's tables and (optionally) the schema itself. It returns the process
+// exit code.
+func Run() int {
 	cfg := parseFlags()
 
 	if err := resolvePassword(cfg); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
-		os.Exit(1)
+		return 1
 	}
 
 	logger, err := newLogger(cfg.LogFile)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
-		os.Exit(1)
+		return 1
 	}
 	defer logger.Close()
 
@@ -33,7 +36,7 @@ func main() {
 	pool, err := newPool(baseCtx, cfg)
 	if err != nil {
 		logger.Printf("Connection error: %v", err)
-		os.Exit(1)
+		return 1
 	}
 	defer pool.Close()
 
@@ -44,7 +47,7 @@ func main() {
 	tables, err := listTables(baseCtx, pool, cfg.Schema)
 	if err != nil {
 		logger.Printf("Failed to list tables: %v", err)
-		os.Exit(1)
+		return 1
 	}
 
 	if len(tables) == 0 {
@@ -52,11 +55,11 @@ func main() {
 		if cfg.DropSchema {
 			if err := dropSchemaFinal(baseCtx, pool, cfg.Schema); err != nil {
 				logger.Printf("Failed to drop schema: %v", err)
-				os.Exit(1)
+				return 1
 			}
 			logger.Printf("Schema '%s' dropped.", cfg.Schema)
 		}
-		return
+		return 0
 	}
 
 	logger.Printf("Schema: %s | Tables: %d | batch-size=%d chunk-size=%d workers=%d",
@@ -64,13 +67,13 @@ func main() {
 
 	if cfg.DryRun {
 		logger.Printf("Dry-run: exiting without changes.")
-		return
+		return 0
 	}
 
 	if !cfg.AssumeYes {
 		if !confirm(fmt.Sprintf("Drop %d tables of schema '%s' on %s/%s? [y/N]: ", len(tables), cfg.Schema, cfg.Host, cfg.DBName)) {
 			logger.Printf("Cancelled by user.")
-			return
+			return 0
 		}
 	}
 
@@ -137,24 +140,25 @@ func main() {
 	if wasInterrupted {
 		logger.Printf("Stopped by user. Progress saved (all committed batches applied). "+
 			"Rerun with the same parameters — the tool will continue with the remaining tables of schema '%s'.", cfg.Schema)
-		return
+		return 0
 	}
 
 	if progress.Failed > 0 {
 		logger.Printf("Finished with errors: %d tables could not be dropped (see the log above). The schema will NOT be dropped automatically — inspect the log and rerun.", progress.Failed)
-		return
+		return 1
 	}
 
 	if cfg.DropSchema {
 		logger.Printf("All tables dropped. Dropping the schema itself...")
 		if err := dropSchemaFinal(baseCtx, pool, cfg.Schema); err != nil {
 			logger.Printf("Failed to drop schema '%s': %v", cfg.Schema, err)
-			os.Exit(1)
+			return 1
 		}
 		logger.Printf("Schema '%s' dropped. Done.", cfg.Schema)
 	} else {
 		logger.Printf("All tables dropped (-drop-schema=false, leaving the schema itself). Done.")
 	}
+	return 0
 }
 
 func confirm(prompt string) bool {
